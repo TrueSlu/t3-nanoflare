@@ -12,13 +12,13 @@
 
 - **Durable.** Every model call and tool call is journaled. An object that resets mid-turn is started again by its alarm and continues from the last checkpoint.
 - **No sandbox.** Code Mode cells run beside the agent in the object: bash on a workspace kept in the same SQLite, git, Python (nanocode-ts's python.wasm, in the same object) and WebAssembly.
-- **One module.** The runtime is [nanocode-ts](https://github.com/nanocodexyz/nanocode-ts), the Rust SDK compiled to WebAssembly. This repository holds the Worker, its tools and the page.
+- **One module.** The runtime is [nanocode-ts](https://github.com/nanocodexyz/nanocode-ts), the Nanocode durable agent harness compiled to WebAssembly. This repository holds the Worker, its tools and the page.
 
 ## Architecture
 
 Production and local verification default to the four-worker split layout for low cold start and local Durable Object placement:
 
-- **`worker/front.ts`** (`wrangler.front.jsonc`): Edge Worker running `App.create()` (`nanocode-ts/cloudflare`, defaulting to slim `front` + `gates` + `resume` WASM) with slim `nanocode_wasm_front.wasm` (12.35 MiB raw / 5.26 MiB gzip), lean `nanocode_wasm_gates.wasm` (3.83 MiB) `readModule` for read-only `GET /events` and cold `page()`, and `nanocode_resume.wasm` (118 KiB) (no `python.wasm`/`psh.wasm`/`interpreter.wasm`, 0 secrets).
+- **`worker/front.ts`** (`wrangler.front.jsonc`): Edge Worker running `Split.create()` (`nanocode-ts/cloudflare`) with slim `nanocode_wasm_front.wasm`, lean `nanocode_wasm_gates.wasm` `readModule` for read-only `GET /events` and cold `page()`, and `nanocode_resume.wasm` (total upload 4.45 MiB gzip, `front.js` 149 KB gzip, no `python.wasm`/`psh.wasm`/`interpreter.wasm`, 0 secrets).
 - **`worker/sandbox.ts`** (`wrangler.sandbox.jsonc`): Isolated workspace Worker (`nanocode-ts/cloudflare/sandbox`) hosting `psh.wasm` + `interpreter.wasm` + cached `SqlFileSystem`, woken lazily on bash/git/wasm tool calls (0 secrets).
 - **`worker/python.ts`** (`wrangler.python.jsonc`): Isolated Python Worker (`nanocode-ts/cloudflare/python`) hosting `python.wasm` + `python.data`, woken lazily on `python3` calls with its own 128 MiB isolate (0 secrets).
 - **`worker/objects.ts`** (`wrangler.objects.jsonc`): Zero-WASM Durable Objects script (~1.4 MiB, 5 ms startup) for local-colo `AgentSession`, `Wallet`, `PlanVault`, and `RelayContainer` (holds secrets).
