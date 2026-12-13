@@ -5,6 +5,9 @@
   "workers_dev": false,
   "compatibility_date": "2026-10-16",
   "minify": true,
+  "limits": {
+    "cpu_ms": 300000
+  },
   "services": [
     {
       "binding": "PYTHON",

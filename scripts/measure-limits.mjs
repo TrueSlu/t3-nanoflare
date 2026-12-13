@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { performance } from "node:perf_hooks";
 import { GATEWAY_KEY, LOCAL_TOKEN, localOptions } from "./local-runtime.mjs";
 
-const STRING_LIMIT = 8 * 1024 * 1024;
+const STRING_LIMIT = 2 * 1024 * 1024;
 const UNFINISHED = new Set(["queued", "running"]);
 const TRANSPORT_ATTEMPTS = 8;
 const replyBytes = Number(process.env.LIMITS_REPLY_BYTES ?? STRING_LIMIT + 1_000_000);
@@ -97,7 +97,7 @@ async function firstChunk(response) {
   return new TextDecoder().decode(value);
 }
 
-const report = { runtime: "local workerd (Miniflare) with its SQLite string and row limit of 8 MiB, which production enforces too", string_limit_bytes: STRING_LIMIT };
+const report = { runtime: "local workerd (Miniflare) with its SQLite string and row limit of 2 MiB, which production enforces too", string_limit_bytes: STRING_LIMIT };
 try {
   await mf.ready;
 

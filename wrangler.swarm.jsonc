@@ -3,6 +3,7 @@
   "main": "worker/swarm.ts",
   "compatibility_date": "2026-10-16",
   "minify": true,
+  "limits": { "cpu_ms": 300000 },
   "ai": { "binding": "AI" },
   "durable_objects": { "bindings": [{ "name": "SESSIONS", "class_name": "AgentSession" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AgentSession"] }],
