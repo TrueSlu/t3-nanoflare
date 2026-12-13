@@ -25,7 +25,7 @@
   },
   "dependencies": {
     "@pierre/highlights": "0.2.0",
-    "nanocode-ts": "https://github.com/nanocodexyz/nanocode-ts/releases/download/build-15ec427/nanocode-ts-15ec427.tgz",
+    "nanocode-ts": "https://github.com/nanocodexyz/nanocode-ts/releases/download/build-c35f0ba/nanocode-ts-c35f0ba.tgz",
     "nds": "https://github.com/nanocodexyz/nds/releases/download/build-5454fa8/nds-5454fa8.tgz",
     "react": "19.3.1",
     "react-dom": "19.3.1",

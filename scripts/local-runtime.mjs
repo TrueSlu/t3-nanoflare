@@ -228,6 +228,7 @@ export function localOptions({ provider, agent = {}, workers = [], persistence, 
         modules: modules(front),
         durableObjects: objects(held, split ? "objects" : undefined),
         serviceBindings: frontServices,
+        workerLoaders: { LOADER: {} },
         ...shared,
       },
       {

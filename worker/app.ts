@@ -1,4 +1,4 @@
-import { App, Gateway } from "nanocode-ts/cloudflare";
+import { App, Cas, Gateway, Split } from "nanocode-ts/cloudflare";
 import { Tempo } from "nanocode-ts/machines";
 import { admitPublic, kvListings, serveDemoRoute, withTiming } from "./demo";
 import type { Env } from "./env";
@@ -46,8 +46,8 @@ export interface LocalWorkspace {
 // - worker/sandbox.ts: psh.wasm + interpreter.wasm + cached SqlFileSystem (woken lazily on bash/wasm calls)
 // - worker/python.ts: python.wasm + python.data (woken lazily on python3 calls)
 // - worker/objects.ts: Durable Objects (0 WASM, ~1.4 MiB, local colo placement, holds secrets)
-export function createApp(local?: LocalWorkspace) {
-  const nanocode = App.create<Env>({
+function baseOptions(local?: LocalWorkspace): App.create.Options<Env> {
+  return {
     activeCacheMs: 30_000,
     authenticate,
     chaos: true,
@@ -64,6 +64,7 @@ export function createApp(local?: LocalWorkspace) {
     retainedTurns: 8,
     tools: charge,
     workspace: {
+      blobs: (_authority, env) => (env.SANDBOX_BLOBS ? Cas.r2(env.SANDBOX_BLOBS, { prefix: "" }) : undefined),
       ...(local?.interpreter ? { interpreter: local.interpreter } : {}),
       ...(local?.psh ? { psh: local.psh } : {}),
       ...(local?.pythonModule ? { pythonModule: local.pythonModule } : {}),
@@ -72,8 +73,10 @@ export function createApp(local?: LocalWorkspace) {
     },
     ...wallets.nanocode,
     ...(wallets.nanocode.mcp ? { mcp: { ...wallets.nanocode.mcp, store: kvListings } } : {}),
-  });
+  };
+}
 
+function wrapHandler(nanocode: App.create.ReturnType<Env>) {
   const handler = {
     async fetch(request, env, ctx) {
       const demo = serveDemoRoute(request, env);
@@ -88,4 +91,12 @@ export function createApp(local?: LocalWorkspace) {
   } satisfies ExportedHandler<Env>;
 
   return { handler, nanocode };
+}
+
+export function createApp(local?: LocalWorkspace) {
+  return wrapHandler(App.create<Env>(baseOptions(local)));
+}
+
+export function createSplitApp() {
+  return wrapHandler(Split.create<Env>(baseOptions()));
 }
