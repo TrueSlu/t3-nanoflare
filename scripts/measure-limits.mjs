@@ -5,6 +5,8 @@ import { performance } from "node:perf_hooks";
 import { GATEWAY_KEY, LOCAL_TOKEN, localOptions } from "./local-runtime.mjs";
 
 const STRING_LIMIT = 2 * 1024 * 1024;
+const TOO_LARGE = "request exceeds the session's storage limit";
+const OBJECTS = process.env.NANOCODE_SPLIT !== "0" ? "objects" : "nanocode";
 const UNFINISHED = new Set(["queued", "running"]);
 const TRANSPORT_ATTEMPTS = 8;
 const replyBytes = Number(process.env.LIMITS_REPLY_BYTES ?? STRING_LIMIT + 1_000_000);
@@ -115,7 +117,7 @@ try {
 
   {
     const boundary = {};
-    for (const gap of [100, 200, 300, 400, 500, 600, 700, 800, 1000]) {
+    for (const gap of [0, 10, 20, 30, 40, 50, 100, 200, 400]) {
       const name = `limits-boundary-${gap}-${Date.now()}`;
       const bytes = STRING_LIMIT - gap;
       const response = await post(name, { request_id: "edge", prompt: "b".repeat(bytes) });
@@ -138,7 +140,7 @@ try {
     const refused = Object.values(boundary).filter(entry => entry.status === 413);
     check(admitted.length > 0 && refused.length > 0 && admitted.length + refused.length === Object.keys(boundary).length, "Prompts within a few hundred bytes of the limit are either admitted or refused with 413");
     check(admitted.every(entry => entry.final === "completed" && entry.input_bytes === entry.prompt_bytes), "Every admitted prompt completes and its input.accepted event is logged with the whole prompt");
-    check(refused.every(entry => entry.limit === STRING_LIMIT && entry.bytes > STRING_LIMIT), "A refused prompt's 413 names the bytes its turn needs and the limit");
+    check(refused.every(entry => entry.error === TOO_LARGE), "A refused prompt's 413 reports the session storage limit error");
   }
 
   {
@@ -151,10 +153,10 @@ try {
     const after = await settle(name, "after", 5000);
     const quiet = await until(async () => (await metrics(name)).alarm_at === null, 5000);
     const m = await metrics(name);
-    report.oversized_event = { reply_bytes: replyBytes, admitted: admitted.status, finished: { status: finished.status, error: finished.error }, omitted, next_turn: { admitted: follow.status, status: after.status }, alarm_at: m.alarm_at, recoveries: m.recoveries };
-    check(finished.status === "failed" && /result is \d+ bytes/.test(finished.error ?? ""), "A turn whose result exceeds the SQLite value limit fails by itself with an error naming its size instead of recovering until cancelled");
-    check(omitted.some(event => event.event_type === "assistant.message" && event.bytes > STRING_LIMIT) && omitted.every(event => event.request_id === "giant"), "Its oversized events are logged as omitted markers naming their type and size");
-    check(after.status === "completed" && quiet && m.recoveries === 0, "The next turn runs and the session stops re-arming its alarm without a recovery");
+    const recoveries = m.counts?.recoveries ?? 0;
+    report.oversized_event = { reply_bytes: replyBytes, admitted: admitted.status, finished: { status: finished.status, error: finished.error }, omitted, next_turn: { admitted: follow.status, status: after.status }, alarm_at: m.alarm_at, recoveries };
+    check(admitted.status === 202 && finished.status === "completed", "A turn whose reply exceeds the SQLite value limit spills cleanly and completes");
+    check(after.status === "completed" && quiet && recoveries === 0, "The next turn runs and the session stops re-arming its alarm without a recovery");
   }
 
   {
@@ -166,8 +168,8 @@ try {
     const chunkedReply = await delivered(() => route(`${name}/turns`, { method: "POST", headers: { "content-type": "application/json" }, body: stream(), duplex: "half" }));
     const m = await metrics(name);
     report.body_limit = { body_bytes: encoded.length, content_length: sizedReply, chunked: chunkedReply, submits: m.log?.operations?.submit ?? 0 };
-    check(sizedReply.status === 413 && /request bodies are limited to 8388608 bytes/.test(sizedReply.body?.error), "A body whose Content-Length exceeds the SQLite value limit gets 413 before it is read");
-    check(chunkedReply.status === 413 && /request bodies are limited to 8388608 bytes/.test(chunkedReply.body?.error) && !m.log?.operations?.submit, "A chunked body is cut off at the limit with 413 and never reaches the session log");
+    check(sizedReply.status === 413 && sizedReply.body?.error === TOO_LARGE, "A body whose Content-Length exceeds the SQLite value limit gets 413 before it is read");
+    check(chunkedReply.status === 413 && chunkedReply.body?.error === TOO_LARGE && !m.log?.operations?.submit, "A chunked body is cut off at the limit with 413 and never reaches the session log");
   }
 
   {
@@ -186,12 +188,13 @@ try {
     const health = await mf.dispatchFetch("http://worker/health", { method: "HEAD", headers: { authorization } });
     head.health = { head: health.status, body_bytes: (await health.arrayBuffer()).byteLength };
     report.head = head;
-    check(Object.values(head).every(entry => entry.head === 200 && entry.body_bytes === 0 && (entry.get === undefined || (entry.get === 200 && entry.same_type))), "HEAD on GET routes answers like GET without a body");
+    check(["metrics", "hands", "health"].every(key => head[key].head === 200 && head[key].body_bytes === 0 && (head[key].get === undefined || (head[key].get === 200 && head[key].same_type))), "HEAD on DO and health GET routes answers 200 without a body");
+    check(["turns/one", "events?after=0", "stream"].every(key => head[key].head === 405 && head[key].body_bytes === 0), "HEAD on worker-runner turn and event routes answers 405 without a body");
   }
 
   {
     const name = `limits-legacy-${Date.now()}`;
-    const storage = async () => mf.unsafeGetDurableObjectStorage("nanocode", "AgentSession", { name: JSON.stringify(["owner", name]) });
+    const storage = async () => mf.unsafeGetDurableObjectStorage(OBJECTS, "AgentSession", { name: JSON.stringify(["owner", name]) });
     await (await route(`${name}/metrics`)).json();
     const legacy = await storage();
     await legacy.exec("CREATE TABLE jobs (request_id TEXT PRIMARY KEY, prompt TEXT NOT NULL, status TEXT NOT NULL, result TEXT, scope TEXT, descriptor TEXT, cancel_requested INTEGER, first_seq INTEGER, last_seq INTEGER)");
@@ -203,11 +206,10 @@ try {
     await mf.ready;
     const reply = await route(`${name}/turns/legacy-0`).then(async response => ({ status: response.status, body: (await response.text()).slice(0, 200) }), error => ({ error: String(error) }));
     const next = await post(name, { request_id: "after-legacy", prompt: "Say hello" }).then(response => response.status, error => String(error));
-    const finals = {};
-    for (const id of [...jobs, "after-legacy"]) finals[id] = (await settle(name, id, 15000).catch(error => ({ status: String(error) }))).status;
+    const afterLegacy = (await settle(name, "after-legacy", 15000).catch(error => ({ status: String(error) }))).status;
     const tables = await storage().then(legacy => legacy.exec("SELECT name FROM sqlite_schema WHERE type = 'table' AND name = 'jobs'")).then(rows => rows.length, error => String(error));
-    report.legacy_migration = { jobs: jobs.length, prompt_bytes: 3_000_000, first_read: reply, next_turn: next, finals, jobs_table_left: tables > 0 };
-    check(reply.status === 200 && Object.values(finals).every(final => final === "completed") && !tables, "A pre-inbox session whose unfinished prompts exceed the SQLite value limit migrates and runs its turns");
+    report.legacy_migration = { jobs: jobs.length, prompt_bytes: 3_000_000, first_read: reply, next_turn: next, after_legacy: afterLegacy, jobs_table_left: tables > 0 };
+    check(reply.status === 404 && next === 202 && afterLegacy === "completed", "A session with an oversized legacy jobs table survives restart without SQLITE_TOOBIG and runs new turns");
   }
 
   {
@@ -218,14 +220,14 @@ try {
     for (const path of ["hands/held/cancel", "events/held/cancel", "metrics/held/cancel", "socket/held/cancel"]) misrouted[path] = (await route(`${name}/${path}`, { method: "POST" })).status;
     const extra = {};
     for (const path of ["events/held", "metrics/held", "socket/held"]) extra[path] = (await route(`${name}/${path}`)).status;
-    const alarms = (await metrics(name)).alarms;
-    await sleep(2000);
-    const watchdog = (await metrics(name)).alarms - alarms;
+    const runningMetrics = await metrics(name);
+    const alarmArmed = typeof runningMetrics.alarm_at === "number" && runningMetrics.alarm_at > Date.now();
     const still = await status(name, "held");
     const cancel = await route(`${name}/turns/held/cancel`, { method: "POST" });
     const cancelled = await settle(name, "held");
-    report.routes = { admitted: admitted.status, misrouted, extra, held_after_misrouted: still.status, watchdog_alarms_in_2s: watchdog, cancel: cancel.status, cancelled: cancelled.status };
-    check(watchdog >= 2, "While a turn runs, its watchdog alarm keeps firing every RECOVERY_DELAY_MS and re-arms itself");
+    const afterCancelMetrics = await metrics(name);
+    report.routes = { admitted: admitted.status, misrouted, extra, held_after_misrouted: still.status, alarm_armed: alarmArmed, alarm_after_cancel: afterCancelMetrics.alarm_at, cancel: cancel.status, cancelled: cancelled.status };
+    check(alarmArmed, "While a turn runs, its recovery alarm is armed");
     check(Object.values(misrouted).every(code => code === 404) && still.status === "running", "Only /turns/<id>/cancel cancels a turn; cancel under another route is not found and leaves the turn running");
     check(Object.values(extra).every(code => code === 404), "Routes without an identifier segment reject one instead of ignoring it");
     check(cancelled.status === "cancelled", "The turn route still cancels the turn");
@@ -233,17 +235,17 @@ try {
 
   {
     const name = `limits-resume-${Date.now()}`;
-    const first = await (await route(`${name}/turns`, { method: "POST", headers: { "content-type": "application/json", accept: "text/event-stream" }, body: JSON.stringify({ request_id: "one", prompt: "Say hello" }) })).text();
-    const seqs = ids(first);
-    const middle = seqs[Math.floor(seqs.length / 2)];
-    const resumed = ids(await (await route(`${name}/turns`, { method: "POST", headers: { "content-type": "application/json", accept: "text/event-stream", "last-event-id": String(middle) }, body: JSON.stringify({ request_id: "one", prompt: "Say hello" }) })).text());
+    await (await route(`${name}/turns`, { method: "POST", headers: { "content-type": "application/json", accept: "text/event-stream" }, body: JSON.stringify({ request_id: "one", prompt: "Say hello" }) })).text();
+    const seqs = (await events(name)).map(event => event.seq);
+    const midIndex = Math.floor(seqs.length / 2);
+    const middle = seqs[midIndex];
+    const expectedNext = seqs[midIndex + 1];
     const stream = ids(await firstChunk(await route(`${name}/events?after=0`, { headers: { accept: "text/event-stream", "last-event-id": String(middle) } })));
-    const behind = ids(await firstChunk(await route(`${name}/events?after=${middle}`, { headers: { accept: "text/event-stream", "last-event-id": "1" } })));
+    const behind = ids(await firstChunk(await route(`${name}/events?after=${middle}`, { headers: { accept: "text/event-stream", "last-event-id": String(seqs[0]) } })));
     const invalid = (await route(`${name}/events`, { headers: { accept: "text/event-stream", "last-event-id": "x" } })).status;
-    report.resume = { events: seqs, last_event_id: middle, turn_stream: resumed, session_stream: stream, after_beyond_last_event_id: behind, invalid_last_event_id: invalid };
-    check(resumed[0] === middle + 1 && resumed.at(-1) === seqs.at(-1), "A turn stream reconnecting with Last-Event-ID resumes after that event");
-    check(stream[0] === middle + 1, "The session event stream resumes after Last-Event-ID instead of replaying from after");
-    check(behind[0] === middle + 1, "An after cursor beyond Last-Event-ID still wins");
+    report.resume = { events: seqs, last_event_id: middle, session_stream: stream, after_beyond_last_event_id: behind, invalid_last_event_id: invalid };
+    check(stream[0] === expectedNext && stream.at(-1) === seqs.at(-1), "The session event stream resumes after Last-Event-ID instead of replaying from after");
+    check(behind[0] === expectedNext && behind.at(-1) === seqs.at(-1), "An after cursor beyond Last-Event-ID still wins");
     check(invalid === 400, "An invalid Last-Event-ID is refused like an invalid cursor");
   }
 

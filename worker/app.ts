@@ -8,6 +8,26 @@ import { ACCOUNT, account, owner, visitor, VISITOR, wallets } from "./wallets";
 
 const PUBLIC_ACCOUNT = "public";
 
+const LOCATION_HINTS = new Set<DurableObjectLocationHint>(["wnam", "enam", "sam", "weur", "eeur", "apac", "apac-ne", "apac-se", "oc", "afr", "me"]);
+
+function withLocationHint(env: Env): Env {
+  const hint = env.DO_LOCATION_HINT;
+  if (!hint || !LOCATION_HINTS.has(hint)) return env;
+  const sessions = env.SESSIONS;
+  const hinted = new Proxy(sessions, {
+    get(target, prop) {
+      if (prop === "get") {
+        return (id: DurableObjectId, options?: DurableObjectNamespaceGetDurableObjectOptions) =>
+          target.get(id, options?.locationHint ? options : { ...options, locationHint: hint });
+      }
+      const value = Reflect.get(target, prop, target);
+      return typeof value === "function" ? value.bind(target) : value;
+    },
+  });
+  return { ...env, SESSIONS: hinted };
+}
+
+
 async function authenticate(request: Request, env: Env): Promise<string | null> {
   if (await owner(request, env)) return ACCOUNT;
   if (env.CHAT_PUBLIC !== "1") return null;
@@ -61,7 +81,8 @@ export function createApp(local?: LocalWorkspace) {
       const started = performance.now();
       const { refused, request: forwarded } = await admitPublic(request, env);
       const admitted = performance.now();
-      const response = refused ?? (await wallets.fetch(forwarded, env)) ?? (await nanocode.fetch(forwarded, env, ctx));
+      const routedEnv = withLocationHint(env);
+      const response = refused ?? (await wallets.fetch(forwarded, routedEnv)) ?? (await nanocode.fetch(forwarded, routedEnv, ctx));
       return withTiming(response, started, admitted);
     },
   } satisfies ExportedHandler<Env>;

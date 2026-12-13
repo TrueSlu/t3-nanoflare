@@ -12,6 +12,7 @@ export interface Env extends Machines.Env {
   AI_GATEWAY_ID: string;
   OPENAI_SERVICE_TIER: string;
   MODEL_FIRST_BYTE_MS?: string;
+  DO_LOCATION_HINT?: DurableObjectLocationHint;
   ACCESS_TOKEN_SHA256: string;
   CHAT_PUBLIC: string;
   HAND_RELAYS: DurableObjectNamespace<HandRelay>;
