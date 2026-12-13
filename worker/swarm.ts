@@ -1,5 +1,4 @@
-import * as Front from "nanocode-ts/cloudflare/front";
-import { Gateway } from "nanocode-ts/cloudflare/front";
+import { App as Front, Gateway } from "nanocode-ts/cloudflare";
 
 interface Env extends Front.Env {
   AI: Ai;
