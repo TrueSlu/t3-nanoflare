@@ -1,0 +1,13 @@
+{
+  "name": "nanoflare-acp",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@agentclientprotocol/sdk": "2.15.0",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@types/node": "24.19.5"
+  }
+}

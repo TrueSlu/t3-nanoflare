@@ -3,7 +3,13 @@ import type * as Python from "nanocode-ts/cloudflare/python";
 import type * as Sandbox from "nanocode-ts/cloudflare/sandbox";
 import type { Env as Machines } from "nanocode-ts/machines/cloudflare";
 
+export const ACCOUNT = "owner";
+
 export interface Env extends Machines.Env {
+  BOAT_API_KEY?: string;
+  BOAT_SANDBOX_ID?: string;
+  BOAT_CALLS?: R2Bucket;
+  GITHUB_TOKEN?: string;
   PYTHON?: Python.Service;
   SANDBOX?: Sandbox.Service;
   SANDBOX_BLOBS?: R2Bucket;

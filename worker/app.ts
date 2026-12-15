@@ -1,9 +1,10 @@
+import { env as bindings } from "cloudflare:workers";
 import { App, Cas, Gateway, Split } from "nanocode-ts/cloudflare";
 import { Tempo } from "nanocode-ts/machines";
 import { admitPublic, kvListings, serveDemoRoute, withTiming } from "./demo";
 import type { Env } from "./env";
 import { CLAUDE_MODELS } from "./models";
-import { charge } from "./tools";
+import { charge, privateTools, tools } from "./tools";
 import { ACCOUNT, account, owner, visitor, VISITOR, wallets } from "./wallets";
 
 const PUBLIC_ACCOUNT = "public";
@@ -47,10 +48,12 @@ export interface LocalWorkspace {
 // - worker/python.ts: python.wasm + python.data (woken lazily on python3 calls)
 // - worker/objects.ts: Durable Objects (0 WASM, ~1.4 MiB, local colo placement, holds secrets)
 function baseOptions(local?: LocalWorkspace): App.create.Options<Env> {
+  const env = bindings as Env;
   return {
     activeCacheMs: 30_000,
     authenticate,
     chaos: true,
+    durableSubagents: true,
     egress: wallets.egress(env =>
       Gateway.create(env.AI, {
         id: env.AI_GATEWAY_ID,
@@ -62,7 +65,8 @@ function baseOptions(local?: LocalWorkspace): App.create.Options<Env> {
     payers: ["deployment", "plan", "wallet"],
     plans: { vault: env => env.PLANS, relay: env => env.RELAY, account },
     retainedTurns: 8,
-    tools: charge,
+    github: { token: (env, authority) => authority.account_id === ACCOUNT && env.CHAT_PUBLIC !== "1" ? env.GITHUB_TOKEN : undefined },
+    tools: env.CHAT_PUBLIC === "1" ? charge : env.BOAT_CALLS && env.BOAT_API_KEY && env.BOAT_SANDBOX_ID ? tools : privateTools,
     workspace: {
       blobs: (_authority, env) => (env.SANDBOX_BLOBS ? Cas.r2(env.SANDBOX_BLOBS, { prefix: "" }) : undefined),
       ...(local?.interpreter ? { interpreter: local.interpreter } : {}),
@@ -72,6 +76,7 @@ function baseOptions(local?: LocalWorkspace): App.create.Options<Env> {
       sandbox: env => env.SANDBOX,
     },
     ...wallets.nanocode,
+    hands: "attached",
     ...(wallets.nanocode.mcp ? { mcp: { ...wallets.nanocode.mcp, store: kvListings } } : {}),
   };
 }

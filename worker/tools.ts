@@ -1,5 +1,8 @@
 import type { Contracts } from "nanocode-ts";
 import type { App } from "nanocode-ts/cloudflare";
+import { boat, runBoat } from "./boat";
+import type { Env } from "./env";
+import { t3 } from "../adapter/t3";
 
 type HostTool = Contracts.HostTool;
 type HostToolCall = App.HostToolCall;
@@ -30,5 +33,25 @@ export const charge = {
     console.log(JSON.stringify({ charge: { session: call.authority.session_id, amount, memo, at: Date.now() } }));
     await pause(CHARGE_CONFIRM_MS, signal);
     return `charged $${amount.toFixed(2)} for ${memo}`;
+  },
+};
+
+export const privateTools = {
+  definitions: [...charge.definitions, t3],
+  async call(call: HostToolCall, env: Env, signal: AbortSignal) {
+    if (call.name === t3.name) throw new Error('T3 MCP requires hand: "t3"');
+    return charge.call(call, env, signal);
+  },
+};
+
+export const tools = {
+  definitions: [...privateTools.definitions, boat],
+  async recover(call: Omit<HostToolCall, "input">, env: Env, signal: AbortSignal) {
+    if (call.name !== boat.name) throw new Error(`${call.name} outcome unknown after restart`);
+    return runBoat(call, env, signal);
+  },
+  async call(call: HostToolCall, env: Env, signal: AbortSignal): Promise<unknown> {
+    if (call.name === boat.name) return runBoat(call, env, signal);
+    return privateTools.call(call, env, signal);
   },
 };

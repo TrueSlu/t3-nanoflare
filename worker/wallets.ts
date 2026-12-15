@@ -1,6 +1,6 @@
 import * as Wallets from "nanocode-ts/machines/cloudflare/wallets";
 import * as Account from "nanocode-ts/machines/server";
-import type { Env } from "./env";
+import { ACCOUNT, type Env } from "./env";
 
 // The account and wallet setup both scripts share: the Worker routes wallet requests, and the
 // objects script holds the Wallet class. Nothing here may import the runner, which brings its wasm.
@@ -9,7 +9,7 @@ export const visitor = Account.visitor;
 export const VISITOR = Account.visitorHeader;
 
 const DIGEST = /^[0-9a-f]{64}$/;
-export const ACCOUNT = "owner";
+export { ACCOUNT };
 
 const ownerChecks = new WeakMap<Request, Promise<boolean>>();
 

@@ -10,7 +10,7 @@ interface Env extends Shared {
   RUNNER: Objects.Runner;
 }
 
-export const { AgentSession } = Objects.create<Env>({ activeCacheMs: 30_000, chaos: true, runner: env => env.RUNNER });
+export const { AgentSession } = Objects.create<Env>({ activeCacheMs: 30_000, chaos: true, hands: "attached", runner: env => env.RUNNER });
 export const { Wallet } = wallets;
 export { HandRelay, PlanVault, RelayContainer } from "nanocode-ts/cloudflare/objects";
 
