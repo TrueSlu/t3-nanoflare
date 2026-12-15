@@ -15,6 +15,12 @@
       "entrypoint": "PythonRunner"
     }
   ],
+  "r2_buckets": [
+    {
+      "binding": "SANDBOX_BLOBS",
+      "bucket_name": "nanoflare-sandbox-blobs"
+    }
+  ],
   "durable_objects": {
     "bindings": [
       {

@@ -33,6 +33,16 @@
       "entrypoint": "SandboxRunner"
     }
   ],
+  "r2_buckets": [
+    {
+      "binding": "BOAT_CALLS",
+      "bucket_name": "nanoflare-boat-calls"
+    },
+    {
+      "binding": "SANDBOX_BLOBS",
+      "bucket_name": "nanoflare-sandbox-blobs"
+    }
+  ],
   "kv_namespaces": [
     {
       "binding": "MCP_LISTINGS_KV"
