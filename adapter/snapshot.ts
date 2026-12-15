@@ -26,7 +26,7 @@ export async function snapshot(cwd: string, id: string, signal: AbortSignal) {
     const branch = "nanoflare/" + id;
     const ref = "refs/heads/" + branch;
     await git("push", "--force-with-lease=" + ref + ":", remote, base + ":" + ref);
-    return `Before working, run git clone -b ${branch} https://github.com/${repository}.git project in the cloud workspace and work in project. Stop and report any clone failure. For Boat use repository ${repository}, base ${base} and the patch from git diff HEAD.\n\n`;
+    return `Project: a snapshot of the local working tree is GitHub ${repository} branch ${branch} at ${base}. To read or change project files, git clone -b ${branch} https://github.com/${repository}.git project in the cloud workspace, work in project and report any clone failure. For Boat use repository ${repository}, base ${base} and the patch from git diff HEAD.\n`;
   } finally {
     await rm(dir, { recursive: true });
   }

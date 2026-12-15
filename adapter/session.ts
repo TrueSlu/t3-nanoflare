@@ -112,8 +112,8 @@ export class Session {
       await this.events.send({ sessionUpdate: "state_update", state: "running" });
       await this.attach();
       if (fresh) {
-        const instructions = this.hand ? 'List T3 Code tools with tools.t3_mcp({hand:"t3"}), then call tools.t3_mcp({hand:"t3",name,arguments}).\n' : "";
-        this.saved.bootstrap = instructions + await snapshot(this.saved.cwd, this.saved.id, abort.signal);
+        const instructions = this.hand ? 'T3 Code tools: tools.t3_mcp({hand:"t3"}) lists them and tools.t3_mcp({hand:"t3",name,arguments}) calls one.\n' : "";
+        this.saved.bootstrap = "Context from T3 Code, not a request. Use it only when the user message below needs it.\n" + instructions + await snapshot(this.saved.cwd, this.saved.id, abort.signal) + "\nUser message:\n";
       }
       abort.signal.throwIfAborted();
       this.phase = { kind: "running", abort };
