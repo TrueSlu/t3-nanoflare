@@ -1,0 +1,16 @@
+{
+  "name": "nanocode-ci",
+  "main": "worker/ci.ts",
+  "compatibility_date": "2026-10-16",
+  "workers_dev": true,
+  "preview_urls": false,
+  "minify": true,
+  "durable_objects": {
+    "bindings": [
+      { "name": "SESSIONS", "class_name": "AgentSession" },
+      { "name": "PLANS", "class_name": "PlanVault", "script_name": "nanocode-cloudflare-durable" },
+      { "name": "RELAY", "class_name": "RelayContainer", "script_name": "nanocode-cloudflare-durable" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AgentSession"] }]
+}
